@@ -2569,7 +2569,7 @@ async function everaCloudHydrate(){
    const ownerId=userData.user?.id;if(!ownerId)throw new Error("Owner session is missing.");
    const priv=await client.from("evera_private_state").select("state").eq("id",1).maybeSingle();
    if(priv.error)throw priv.error;
-   if(priv.data&&priv.data.state){await everaBackupLocalBeforeCloud();everaApply(db,priv.data.state,EVERA_PRIVATE_KEYS);everaRestoreGantt();everaRestorePrivateStorage();}
+   if(priv.data&&priv.data.state){await everaBackupLocalBeforeCloud();everaApply(db,priv.data.state,EVERA_PRIVATE_KEYS);everaRestorePrivateStorage();}
    else{
     const {error}=await client.from("evera_private_state").upsert({id:1,owner_id:ownerId,state:everaPick(db,EVERA_PRIVATE_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
     if(error)throw error;
@@ -2577,10 +2577,12 @@ async function everaCloudHydrate(){
    window.everaOwner=true;
   }else{
    EVERA_PRIVATE_KEYS.forEach(k=>{delete db[k]});
-   everaRestoreGantt();
-   const ganttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
-   if(ganttFrame&&ganttFrame.contentWindow){try{ganttFrame.contentWindow.location.reload()}catch(_){}}
   }
+  // Restore the Gantt workspace only after the cloud state has been applied,
+  // then reload the srcdoc iframe so it initializes from the restored keys.
+  everaRestoreGantt();
+  const ganttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
+  if(ganttFrame&&ganttFrame.contentWindow){try{ganttFrame.contentWindow.location.reload()}catch(_){}}
   normalizeScheduleState();
   everaCloudReady=true;
  }catch(e){
