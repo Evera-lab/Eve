@@ -744,6 +744,29 @@ html[data-mode="dark"] .tt-prop .row i{background:#ffffff14;border-color:var(--l
 /* ---- v5: Working Drawing Schedule frame follows the app theme natively ---- */
 html[data-mode="dark"] iframe[title="Working Drawing Gantt Chart"]{filter:none;background:#150d10!important;border-color:var(--line2)}
 iframe[title="Working Drawing Gantt Chart"]{border-radius:16px!important}
+
+/* Public visitor mode: published material library only. Owner editing/workspace controls remain private. */
+html[data-evera-access="public"] .side-nav [data-view]:not([data-view="library"]),
+html[data-evera-access="public"] .view:not(#library),
+html[data-evera-access="public"] #hdrCoverBtn,
+html[data-evera-access="public"] #hdrLogoBtn,
+html[data-evera-access="public"] #hdrCoverDel,
+html[data-evera-access="public"] #hdrLogoDel,
+html[data-evera-access="public"] #addGroupTop,
+html[data-evera-access="public"] #addGroupManage,
+html[data-evera-access="public"] #addProduct,
+html[data-evera-access="public"] #editCurrentGroup,
+html[data-evera-access="public"] #addBrand,
+html[data-evera-access="public"] #newBrandName,
+html[data-evera-access="public"] [data-catalogue-upload],
+html[data-evera-access="public"] [data-remove-catalogue],
+html[data-evera-access="public"] .group-actions button:not(.primary),
+html[data-evera-access="public"] .detail-tools,
+html[data-evera-access="public"] .icon-action:not([title="View details"]),
+html[data-evera-access="public"] #headerForm,
+html[data-evera-access="public"] #exportBackup,
+html[data-evera-access="public"] label[for="importBackup"] {display:none!important}
+html[data-evera-access="public"] #brandOverview .brand-toolbar {display:none!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -2462,7 +2485,99 @@ function renderHeader(){
 }
 function openDB(){return new Promise((resolve,reject)=>{if(!("indexedDB"in window)){resolve(null);return}const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>req.result.createObjectStore(STORE);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function syncActiveSchedule(){if(!db.activeScheduleId)return;db.savedSchedules??=[];let active=db.savedSchedules.find(s=>s.id===db.activeScheduleId);if(!active){active={id:db.activeScheduleId,name:"Current Schedule",items:[]};db.savedSchedules.push(active)}active.items=db.schedule.map(item=>({...item}));active.updatedAt=new Date().toISOString()}
-async function persist(){try{syncActiveSchedule();if(idb){await new Promise((res,rej)=>{const tx=idb.transaction(STORE,"readwrite");tx.objectStore(STORE).put(db,DB_KEY);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}else localStorage.setItem("architecturalMaterialDatabase.fallback",JSON.stringify(db));return true}catch(e){alert("Could not save database in this browser. Export a JSON backup and check available storage.");return false}}
+const EVERA_PUBLIC_KEYS=["header","groups","products","brands","brandCatalogues"];
+const EVERA_PRIVATE_KEYS=["schedule","savedSchedules","activeScheduleId","about","navIcons","theme","ui"];
+let everaCloudReady=false,everaCloudBusy=Promise.resolve();
+function everaPick(source,keys){const out={};keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))out[k]=source[k]});return out}
+function everaApply(target,source,keys){keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))target[k]=source[k]})}
+function everaDataUrlBlob(dataUrl){
+ const parts=String(dataUrl||"").split(",");if(parts.length<2)throw new Error("Invalid embedded asset");
+ const mime=(parts[0].match(/^data:([^;]+)/i)||[])[1]||"application/octet-stream";
+ const raw=atob(parts.slice(1).join(",")),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ return new Blob([bytes],{type:mime});
+}
+async function everaUploadAsset(path,dataUrl){
+ const blob=everaDataUrlBlob(dataUrl),client=window.everaSupabase;
+ const {error}=await client.storage.from("evera-public-assets").upload(path,blob,{upsert:true,contentType:blob.type});
+ if(error)throw error;
+ const {data}=client.storage.from("evera-public-assets").getPublicUrl(path);
+ return data.publicUrl;
+}
+async function everaMigratePublicAssets(){
+ const client=window.everaSupabase;if(!client)return;
+ for(const c of (db.brandCatalogues||[])){
+  if(c.dataUrl&&String(c.dataUrl).startsWith("data:")){
+   const ext="pdf",path="catalogues/"+String(c.id||uid("CAT")).replace(/[^a-zA-Z0-9_-]/g,"_")+"."+ext;
+   c.publicUrl=await everaUploadAsset(path,c.dataUrl);c.storagePath=path;delete c.dataUrl;
+  }
+ }
+ db.header=db.header||{};
+ for(const kind of ["cover","logo"]){
+  const value=db.header[kind];
+  if(typeof value==="string"&&value.startsWith("data:")){
+   const ext=value.startsWith("data:image/png")?"png":"jpg";
+   const path="header/"+kind+"."+ext;
+   db.header[kind]=await everaUploadAsset(path,value);
+  }
+ }
+}
+async function everaCloudHydrate(){
+ const client=window.everaSupabase;if(!client)return;
+ try{
+  const pub=await client.from("evera_public_state").select("state").eq("id",1).maybeSingle();
+  if(pub.error)throw pub.error;
+  if(pub.data&&pub.data.state)everaApply(db,pub.data.state,EVERA_PUBLIC_KEYS);
+  else if(window.everaOwner){
+   await everaMigratePublicAssets();
+   const {error}=await client.from("evera_public_state").upsert({id:1,state:everaPick(db,EVERA_PUBLIC_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
+   if(error)throw error;
+  }
+  if(window.everaOwner){
+   const {data:userData,error:userError}=await client.auth.getUser();if(userError)throw userError;
+   const ownerId=userData.user?.id;if(!ownerId)throw new Error("Owner session is missing.");
+   const priv=await client.from("evera_private_state").select("state").eq("id",1).maybeSingle();
+   if(priv.error)throw priv.error;
+   if(priv.data&&priv.data.state)everaApply(db,priv.data.state,EVERA_PRIVATE_KEYS);
+   else{
+    const {error}=await client.from("evera_private_state").upsert({id:1,owner_id:ownerId,state:everaPick(db,EVERA_PRIVATE_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
+    if(error)throw error;
+   }
+   window.everaOwner=true;
+  }else{
+   EVERA_PRIVATE_KEYS.forEach(k=>{delete db[k]});
+   db.schedule=[];db.savedSchedules=[];db.activeScheduleId=null;
+  }
+  normalizeScheduleState();
+  everaCloudReady=true;
+ }catch(e){
+  everaCloudReady=false;
+  console.error("Evera cloud load failed:",e);
+  if(window.everaOwner)alert("Cloud sync could not be loaded. Your local data has not been deleted. Check the Supabase connection before editing.");
+ }
+}
+async function everaCloudSave(){
+ const client=window.everaSupabase;if(!client||!window.everaOwner||!everaCloudReady)return;
+ everaCloudBusy=everaCloudBusy.then(async()=>{
+  await everaMigratePublicAssets();
+  const pub=await client.from("evera_public_state").upsert({id:1,state:everaPick(db,EVERA_PUBLIC_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
+  if(pub.error)throw pub.error;
+  const {data:userData,error:userError}=await client.auth.getUser();if(userError)throw userError;
+  const ownerId=userData.user?.id;if(!ownerId)throw new Error("Owner session is missing.");
+  const priv=await client.from("evera_private_state").upsert({id:1,owner_id:ownerId,state:everaPick(db,EVERA_PRIVATE_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
+  if(priv.error)throw priv.error;
+ }).catch(e=>{console.error("Evera cloud save failed:",e);if(typeof toast==="function")toast("Saved locally, but cloud sync failed. Check your connection.");});
+ return everaCloudBusy;
+}
+async function persist(){
+ try{
+  syncActiveSchedule();
+  if(idb){await new Promise((res,rej)=>{const tx=idb.transaction(STORE,"readwrite");tx.objectStore(STORE).put(db,DB_KEY);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
+  else localStorage.setItem("architecturalMaterialDatabase.fallback",JSON.stringify(db));
+  if(window.everaOwner&&everaCloudReady)await everaCloudSave();
+  return true;
+ }catch(e){alert("Could not save database in this browser. Export a JSON backup and check available storage.");return false}
+}
 function normalizeScheduleState(){db.brands=Array.isArray(db.brands)?db.brands:[];db.brandCatalogues=Array.isArray(db.brandCatalogues)?db.brandCatalogues:[];db.savedSchedules=Array.isArray(db.savedSchedules)?db.savedSchedules:[];db.schedule=Array.isArray(db.schedule)?db.schedule:[];if(!db.savedSchedules.length){const id=uid("SCHD");db.savedSchedules.push({id,name:"Current Schedule",items:db.schedule.map(item=>({...item}))});db.activeScheduleId=id}else{let active=db.savedSchedules.find(s=>s.id===db.activeScheduleId);if(!active){active=db.savedSchedules[0];db.activeScheduleId=active.id}db.schedule=Array.isArray(active.items)?active.items.map(item=>({...item})):[]}db.products.forEach(p=>{p.unit=String(p.unit||"").toUpperCase()});db.savedSchedules.forEach(s=>{s.items=Array.isArray(s.items)?s.items:[];s.items.forEach(item=>{item.unit=String(item.unit||"").toUpperCase();const product=db.products.find(p=>p.id===item.productId);if((item.price===""||item.price==null)&&product?.price!==""&&product?.price!=null)item.price=product.price})});const active=db.savedSchedules.find(s=>s.id===db.activeScheduleId);if(active)db.schedule=active.items.map(item=>({...item}))}
 async function load(){try{idb=await openDB();if(idb){const stored=await new Promise((res,rej)=>{const r=idb.transaction(STORE).objectStore(STORE).get(DB_KEY);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});if(stored){db=stored;db.header={...defaultHeader,...(db.header||{})}}else seed()}else{const s=localStorage.getItem("architecturalMaterialDatabase.fallback");if(s){db=JSON.parse(s);db.header={...defaultHeader,...(db.header||{})}}else seed()}}catch(e){try{const s=localStorage.getItem("architecturalMaterialDatabase.fallback");if(s){db=JSON.parse(s);db.header={...defaultHeader,...(db.header||{})}}else seed()}catch(_){seed()}}normalizeScheduleState()}
 function seed(){
@@ -2481,7 +2596,7 @@ function compactCodes(){const used={};db.groups.forEach(g=>{if(g.discipline==="M
 function disciplineLabel(d){return discCode(d)+" · "+d}
 function categoryLabel(c){return catCode(c)+" · "+c}
 function makeProductCode(groupId=currentGroupId){const group=db.groups.find(g=>g.id===groupId),prefix=(group?.code||"PRD")+"-";const numbers=db.products.map(p=>{const match=String(p.code||"").match(new RegExp("^"+prefix.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(\\d+)$"));return match?Number(match[1]):0});return prefix+String(Math.max(0,...numbers)+1).padStart(3,"0")}
-function setView(view){const toTester=view==="tester";if(toTester)view="dashboard";document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===view));if(view==="library")showGroupList();if(view==="dashboard")renderDashPhotos();if(toTester){document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view==="tester"));setTimeout(goTester,90)}}
+function setView(view){if(!window.everaOwner&&view!=="library"&&view!=="dashboard")return;if(!window.everaOwner&&view==="dashboard")view="library";const toTester=view==="tester";if(toTester)view="dashboard";document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===view));if(view==="library")showGroupList();if(view==="dashboard")renderDashPhotos();if(toTester){document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view==="tester"));setTimeout(goTester,90)}}
 document.querySelectorAll(".tabs [data-view]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
 document.querySelectorAll("[data-dashboard-view]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.dashboardView)));
 document.addEventListener("click",e=>{const button=e.target.closest("[data-image-preview]");if(button)openImagePreview(button.dataset.imageUrl,button.dataset.imageAlt)});
@@ -2526,7 +2641,7 @@ function renderBrands(){
   const products=db.products.filter(p=>String(p.brand||"").trim().toLowerCase()===brand.toLowerCase());
   const groups=[...new Set(products.map(p=>db.groups.find(g=>g.id===p.groupId)?.name).filter(Boolean))];
   const catalogues=(db.brandCatalogues||[]).filter(c=>String(c.brand||"").toLowerCase()===brand.toLowerCase());
-  return `<article class="brand-card"><h3>${esc(brand)}</h3><div class="meta">${products.length} product(s)${groups.length?` · ${esc(groups.join(", "))}`:""}</div><button class="small" type="button" data-search-brand="${esc(brand)}">Browse brand products</button><div><label>Upload e-catalogue (PDF)</label><input type="file" accept="application/pdf,.pdf" data-catalogue-upload="${esc(brand)}" aria-label="Upload ${esc(brand)} e-catalogue PDF"></div><div class="catalogue-list">${catalogues.length?catalogues.map(c=>{const hasData=typeof c.dataUrl==="string"&&c.dataUrl.startsWith("data:");return `<div class="catalogue-item"><div style="min-width:0;flex:1"><strong style="display:block;overflow-wrap:anywhere">${esc(c.name)}</strong><span class="small-muted">${formatBytes(c.size||0)}${c.uploadedAt?` · ${new Date(c.uploadedAt).toLocaleDateString()}`:""}</span><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:5px">${hasData?`<button type="button" class="small primary" data-view-catalogue="${esc(c.id)}">View PDF</button><button type="button" class="small" data-download-catalogue="${esc(c.id)}">Download</button>`:`<span class="meta">File data unavailable</span>`}</div></div><button type="button" class="small danger" data-remove-catalogue="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`}).join(""):'<span class="meta">No e-catalogue uploaded yet.</span>'}</div></article>`
+  return `<article class="brand-card"><h3>${esc(brand)}</h3><div class="meta">${products.length} product(s)${groups.length?` · ${esc(groups.join(", "))}`:""}</div><button class="small" type="button" data-search-brand="${esc(brand)}">Browse brand products</button>${window.everaOwner?`<div><label>Upload e-catalogue (PDF)</label><input type="file" accept="application/pdf,.pdf" data-catalogue-upload="${esc(brand)}" aria-label="Upload ${esc(brand)} e-catalogue PDF"></div>`:""}<div class="catalogue-list">${catalogues.length?catalogues.map(c=>{const hasData=(typeof c.dataUrl==="string"&&c.dataUrl.startsWith("data:"))||!!c.publicUrl;return `<div class="catalogue-item"><div style="min-width:0;flex:1"><strong style="display:block;overflow-wrap:anywhere">${esc(c.name)}</strong><span class="small-muted">${formatBytes(c.size||0)}${c.uploadedAt?` · ${new Date(c.uploadedAt).toLocaleDateString()}`:""}</span><div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:5px">${hasData?`<button type="button" class="small primary" data-view-catalogue="${esc(c.id)}">View PDF</button><button type="button" class="small" data-download-catalogue="${esc(c.id)}">Download</button>`:`<span class="meta">File data unavailable</span>`}</div></div>${window.everaOwner?`<button type="button" class="small danger" data-remove-catalogue="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button>`:""}</div>`}).join(""):'<span class="meta">No e-catalogue uploaded yet.</span>'}</div></article>`
  }).join(""):'<div class="empty">No brands yet. Add a brand here or add a product to the Material Library.</div>';
 }
 function openGroup(id){currentGroupId=id;const g=db.groups.find(x=>x.id===id);if(!g)return;$("groupOverview").hidden=true;$("brandOverview").hidden=true;$("librarySectionNav").hidden=true;$("groupDetail").hidden=false;$("detailTitle").textContent=g.name;$("detailMeta").textContent=`${g.code} · ${disciplineLabel(g.discipline)} · ${categoryLabel(g.category)} · ${db.products.filter(p=>p.groupId===id).length} product(s)`;$("detailDescription").textContent=g.description||"";$("productSearch").value="";renderProducts();window.scrollTo({top:0,behavior:"smooth"})}
@@ -3907,7 +4022,7 @@ $("hdrLogoFile").addEventListener("change",e=>{setHeaderMedia("logo",e.target.fi
 [["hdrCoverDel","cover","Cover removed"],["hdrLogoDel","logo","Logo removed"]].forEach(([id,k,m])=>$(id).addEventListener("click",async()=>{const h={...db.header};delete h[k];db.header=h;await persist();applyHeaderMedia();toast(m)}));
 $("modeBtn").addEventListener("click",async()=>{db.ui=db.ui||{};db.ui.mode=db.ui.mode==="dark"?"light":"dark";try{localStorage.setItem("ailmeps-mode",db.ui.mode)}catch(_){}applyTheme();await persist()});
 (function(){try{if(localStorage.getItem("ailmeps-mode")==="dark")document.documentElement.dataset.mode="dark"}catch(_){}})();
-(async()=>{await load();compactCodes();ensureBaliPack();ensureArchPack();await persist();renderHeader();renderNav();renderAbout();renderNavSettings();renderBrands();renderHomepageProductResults();renderGroups();renderSchedule();showGroupList();applyTheme();renderThemeUI();renderDashPhotos();applyLayout();window.__mpUi&&window.__mpUi();window.__ttOpen&&window.__ttOpen()})();
+(async()=>{await load();if(window.everaAuthReady)await window.everaAuthReady;await everaCloudHydrate();compactCodes();ensureBaliPack();ensureArchPack();await persist();renderHeader();renderNav();renderAbout();renderNavSettings();renderBrands();renderHomepageProductResults();renderGroups();renderSchedule();showGroupList();applyTheme();renderThemeUI();renderDashPhotos();applyLayout();if(!window.everaOwner)setView("library");window.__mpUi&&window.__mpUi();window.__ttOpen&&window.__ttOpen()})();
 
 /* ===== v3 additions: About interactivity, Schedule HUD, Miscellaneous ===== */
 (function(){
