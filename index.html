@@ -2608,7 +2608,10 @@ let everaRemoteGanttCheck=Promise.resolve();
 async function everaCheckRemoteGantt(){
  if(!window.everaOwner||!everaCloudReady||document.visibilityState==="hidden")return;
  const frame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
- // Never replace the workspace while the owner is actively interacting with the Gantt iframe.
+ // Do not refresh or replace Gantt data while its page is visible: reloading the iframe resets its scroll position.
+ const ganttView=document.getElementById("workingdrawings");
+ if(ganttView&&ganttView.classList.contains("active"))return;
+ // Also avoid replacing the workspace while the owner is interacting with the iframe.
  if(frame&&document.activeElement===frame)return;
  everaRemoteGanttCheck=everaRemoteGanttCheck.then(async()=>{
   const client=window.everaSupabase;if(!client||!window.everaOwner||!everaCloudReady)return;
