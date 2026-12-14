@@ -1619,7 +1619,7 @@ function load(){
     s=JSON.parse(localStorage.getItem(KEY)||&quot;null&quot;);
     if(window.__SEED&amp;&amp;localStorage.getItem(KEY+&quot;-seed&quot;)!==window.__SEEDID){s=window.__SEED;localStorage.setItem(KEY+&quot;-seed&quot;,window.__SEEDID);localStorage.setItem(KEY,JSON.stringify(s))}
   }catch(e){if(window.__SEED)s=window.__SEED}
-  if(s&amp;&amp;s.phases&amp;&amp;s.phases.length&gt;=0){if(!Array.isArray(s.wk)||!s.wk.length||s.wk.length&gt;=7)s.wk=[0,6];if(!s.hol||typeof s.hol!==&quot;object&quot;)s.hol={};s.sc=normSc(s.sc);return s}
+  if(s&amp;&amp;s.phases&amp;&amp;s.phases.length&gt;=0){if(!Array.isArray(s.wk)||s.wk.length&gt;=7)s.wk=[0,6];if(!s.hol||typeof s.hol!==&quot;object&quot;)s.hol={};s.sc=normSc(s.sc);return s}
   return sample();
 }
 function say(t){var e=document.getElementById(&quot;status&quot;);e.textContent=t}
