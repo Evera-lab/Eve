@@ -2166,7 +2166,7 @@ function redo(){if(locked||!redoS.length)return;undoS.push(lastSnap);lastSnap=re
 document.getElementById(&quot;undo&quot;).addEventListener(&quot;click&quot;,undo);
 document.getElementById(&quot;redo&quot;).addEventListener(&quot;click&quot;,redo);
 document.addEventListener(&quot;keydown&quot;,function(e){if(!(e.ctrlKey||e.metaKey))return;var k=e.key.toLowerCase();if(k===&quot;z&quot;&amp;&amp;!e.shiftKey){e.preventDefault();undo()}else if(k===&quot;y&quot;||(k===&quot;z&quot;&amp;&amp;e.shiftKey)){e.preventDefault();redo()}});
-function saveUi(){try{localStorage.setItem(&quot;arch-gantt-v3-ui&quot;,JSON.stringify({locked:locked,hideDates:hideDates,colW:colW,cw:CW,pm:polarMode,pp:propPhase,pk:propMetric,po:propOff,bl:bubLevel,bx:bubX,by:bubY,bs:bubS}))}catch(e){}}
+function saveUi(){try{localStorage.setItem(&quot;arch-gantt-v3-ui&quot;,JSON.stringify({locked:locked,hideDates:hideDates,colW:colW,cw:CW,pm:polarMode,pp:propPhase,pk:propMetric,po:propOff,bl:bubLevel,bx:bubX,by:bubY,bs:bubS}));try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},location.origin)}catch(_){}}catch(e){}}
 document.getElementById(&quot;lockBtn&quot;).addEventListener(&quot;click&quot;,function(){locked=!locked;saveUi();applyUi();say(locked?&quot;Locked. Unlock to make changes.&quot;:&quot;Unlocked&quot;)});
 document.getElementById(&quot;dateBtn&quot;).addEventListener(&quot;click&quot;,function(){hideDates=!hideDates;saveUi();applyUi()});
 document.getElementById(&quot;resetW&quot;).addEventListener(&quot;click&quot;,resetWidths);
@@ -2223,7 +2223,7 @@ document.getElementById(&quot;projDel&quot;).addEventListener(&quot;click&quot;,
 document.getElementById(&quot;ptitle&quot;).addEventListener(&quot;input&quot;,buildProj);
 (function(){
   var tp=document.getElementById(&quot;toolsPanel&quot;),tb=document.getElementById(&quot;toolsToggle&quot;);
-  function setTools(on){tp.hidden=!on;tb.setAttribute(&quot;aria-expanded&quot;,on?&quot;true&quot;:&quot;false&quot;);tb.title=on?&quot;Hide toolbar&quot;:&quot;Show toolbar&quot;;try{localStorage.setItem(&quot;arch-gantt-v3-tools&quot;,on?&quot;1&quot;:&quot;0&quot;)}catch(e){}}
+  function setTools(on){tp.hidden=!on;tb.setAttribute(&quot;aria-expanded&quot;,on?&quot;true&quot;:&quot;false&quot;);tb.title=on?&quot;Hide toolbar&quot;:&quot;Show toolbar&quot;;try{localStorage.setItem(&quot;arch-gantt-v3-tools&quot;,on?&quot;1&quot;:&quot;0&quot;);try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},location.origin)}catch(_){}}catch(e){}}
   tb.addEventListener(&quot;click&quot;,function(){setTools(tp.hidden)});
   var on=false;try{on=localStorage.getItem(&quot;arch-gantt-v3-tools&quot;)===&quot;1&quot;}catch(e){}
   setTools(on);
@@ -2502,8 +2502,8 @@ let everaCloudReady=false,everaCloudBusy=Promise.resolve();
 function everaPick(source,keys){const out={};keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))out[k]=source[k]});return out}
 function everaApply(target,source,keys){keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))target[k]=source[k]})}
 const EVERA_GANTT_KEYS=["arch-gantt-v3-projects","arch-gantt-v3","arch-gantt-v3-ui","arch-gantt-v3-tools"];
-function everaCaptureGantt(){const out={};EVERA_GANTT_KEYS.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)out[k]=v});for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^arch-gantt-v3-p[^-]/.test(k)){const v=localStorage.getItem(k);if(v!==null)out[k]=v}}db.ganttWorkspace=out}
-function everaRestoreGantt(){const saved=db.ganttWorkspace;if(!saved||typeof saved!=="object")return;Object.entries(saved).forEach(([k,v])=>{if((EVERA_GANTT_KEYS.includes(k)||/^arch-gantt-v3-p[^-]/.test(k))&&typeof v==="string")localStorage.setItem(k,v)})}
+function everaCaptureGantt(){const out={};EVERA_GANTT_KEYS.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)out[k]=v});for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^arch-gantt-v3(?:-|$)/.test(k)){const v=localStorage.getItem(k);if(v!==null)out[k]=v}}db.ganttWorkspace=out}
+function everaRestoreGantt(){const saved=db.ganttWorkspace;if(!saved||typeof saved!=="object")return;Object.entries(saved).forEach(([k,v])=>{if((/^arch-gantt-v3(?:-|$)/.test(k))&&typeof v==="string")localStorage.setItem(k,v)})}
 
 function everaDataUrlBlob(dataUrl){
  const parts=String(dataUrl||"").split(",");if(parts.length<2)throw new Error("Invalid embedded asset");
