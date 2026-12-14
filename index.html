@@ -2540,12 +2540,24 @@ async function everaMigratePublicAssets(){
   }
  }
 }
+async function everaBackupLocalBeforeCloud(){
+ try{
+  everaCaptureGantt();everaCapturePrivateStorage();
+  const backup={createdAt:new Date().toISOString(),db:JSON.parse(JSON.stringify(db))};
+  if(idb){
+   const exists=await new Promise((resolve,reject)=>{const q=idb.transaction(STORE).objectStore(STORE).get("preCloudSyncBackup");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});
+   if(!exists)await new Promise((resolve,reject)=>{const tx=idb.transaction(STORE,"readwrite");tx.objectStore(STORE).put(backup,"preCloudSyncBackup");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)});
+  }else if(!localStorage.getItem("evera.preCloudSyncBackup")){
+   try{localStorage.setItem("evera.preCloudSyncBackup",JSON.stringify(backup))}catch(_){console.warn("Evera could not create a local pre-cloud backup because browser storage is full.")}
+  }
+ }catch(e){console.warn("Evera pre-cloud backup:",e)}
+}
 async function everaCloudHydrate(){
  const client=window.everaSupabase;if(!client)return;
  try{
   const pub=await client.from("evera_public_state").select("state").eq("id",1).maybeSingle();
   if(pub.error)throw pub.error;
-  if(pub.data&&pub.data.state&&Array.isArray(pub.data.state.groups)&&Array.isArray(pub.data.state.products))everaApply(db,pub.data.state,EVERA_PUBLIC_KEYS);
+  if(pub.data&&pub.data.state&&Array.isArray(pub.data.state.groups)&&Array.isArray(pub.data.state.products)){if(window.everaOwner)await everaBackupLocalBeforeCloud();everaApply(db,pub.data.state,EVERA_PUBLIC_KEYS);}
   else if(window.everaOwner){
    await everaMigratePublicAssets();
    const {error}=await client.from("evera_public_state").upsert({id:1,state:everaPick(db,EVERA_PUBLIC_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
@@ -2556,7 +2568,7 @@ async function everaCloudHydrate(){
    const ownerId=userData.user?.id;if(!ownerId)throw new Error("Owner session is missing.");
    const priv=await client.from("evera_private_state").select("state").eq("id",1).maybeSingle();
    if(priv.error)throw priv.error;
-   if(priv.data&&priv.data.state){everaApply(db,priv.data.state,EVERA_PRIVATE_KEYS);everaRestoreGantt();everaRestorePrivateStorage();}
+   if(priv.data&&priv.data.state){await everaBackupLocalBeforeCloud();everaApply(db,priv.data.state,EVERA_PRIVATE_KEYS);everaRestoreGantt();everaRestorePrivateStorage();}
    else{
     const {error}=await client.from("evera_private_state").upsert({id:1,owner_id:ownerId,state:everaPick(db,EVERA_PRIVATE_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
     if(error)throw error;
