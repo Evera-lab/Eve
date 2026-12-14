@@ -2907,23 +2907,31 @@ $("importBackup").addEventListener("change",async e=>{
  e.target.value=""
 });
 
-/* ---- E-catalogue viewer (data: URLs cannot be opened directly in a new tab, so they are converted to a Blob first) ---- */
+/* ---- E-catalogue viewer: supports legacy local PDFs and public Supabase Storage URLs ---- */
 let catalogueBlobUrl=null;
-function catalogueBlob(c){const parts=String(c.dataUrl||"").split(",");if(parts.length<2)throw new Error("no data");const bin=atob(parts.slice(1).join(","));const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);return new Blob([bytes],{type:"application/pdf"})}
-document.addEventListener("click",e=>{
+function catalogueBlob(c){if(c.dataUrl)return everaDataUrlBlob(c.dataUrl);throw new Error("PDF is stored remotely")}
+async function catalogueFetchBlob(c){
+ if(c.dataUrl)return catalogueBlob(c);
+ if(!c.publicUrl)throw new Error("PDF URL is missing");
+ const response=await fetch(c.publicUrl);if(!response.ok)throw new Error("PDF download failed");
+ return await response.blob();
+}
+document.addEventListener("click",async e=>{
  const v=e.target.closest("[data-view-catalogue]"),d=e.target.closest("[data-download-catalogue]");
  if(!v&&!d)return;
  const c=(db.brandCatalogues||[]).find(x=>x.id===(v||d).dataset[v?"viewCatalogue":"downloadCatalogue"]);if(!c)return;
+ const control=v||d;control.disabled=true;
  try{
-  const blob=catalogueBlob(c);
-  if(d){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=c.name||"e-catalogue.pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);return}
+  const blob=await catalogueFetchBlob(c);
   if(catalogueBlobUrl)URL.revokeObjectURL(catalogueBlobUrl);
   catalogueBlobUrl=URL.createObjectURL(blob);
+  if(d){const a=document.createElement("a");a.href=catalogueBlobUrl;a.download=c.name||"e-catalogue.pdf";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>{if(catalogueBlobUrl){URL.revokeObjectURL(catalogueBlobUrl);catalogueBlobUrl=null}},3000);return}
   $("catalogueViewerTitle").textContent=c.name||"E-catalogue";
   $("catalogueViewerNewTab").href=catalogueBlobUrl;
   $("catalogueViewerFrame").src=catalogueBlobUrl;
-  openModal("catalogueViewerModal")
- }catch(err){alert("This e-catalogue could not be opened. Please remove it and upload the PDF again.")}
+  openModal("catalogueViewerModal");
+ }catch(err){console.error("Catalogue viewer:",err);alert("This e-catalogue could not be opened. Check its Storage file or upload it again.")}
+ finally{control.disabled=false}
 });
 
 
@@ -4022,7 +4030,7 @@ $("hdrLogoFile").addEventListener("change",e=>{setHeaderMedia("logo",e.target.fi
 [["hdrCoverDel","cover","Cover removed"],["hdrLogoDel","logo","Logo removed"]].forEach(([id,k,m])=>$(id).addEventListener("click",async()=>{const h={...db.header};delete h[k];db.header=h;await persist();applyHeaderMedia();toast(m)}));
 $("modeBtn").addEventListener("click",async()=>{db.ui=db.ui||{};db.ui.mode=db.ui.mode==="dark"?"light":"dark";try{localStorage.setItem("ailmeps-mode",db.ui.mode)}catch(_){}applyTheme();await persist()});
 (function(){try{if(localStorage.getItem("ailmeps-mode")==="dark")document.documentElement.dataset.mode="dark"}catch(_){}})();
-(async()=>{await load();if(window.everaAuthReady)await window.everaAuthReady;await everaCloudHydrate();compactCodes();ensureBaliPack();ensureArchPack();await persist();renderHeader();renderNav();renderAbout();renderNavSettings();renderBrands();renderHomepageProductResults();renderGroups();renderSchedule();showGroupList();applyTheme();renderThemeUI();renderDashPhotos();applyLayout();if(!window.everaOwner)setView("library");window.__mpUi&&window.__mpUi();window.__ttOpen&&window.__ttOpen()})();
+(async()=>{await load();if(window.everaAuthReady)await window.everaAuthReady;await everaCloudHydrate();compactCodes();ensureBaliPack();ensureArchPack();if(window.everaOwner)await persist();renderHeader();renderNav();renderAbout();renderNavSettings();renderBrands();renderHomepageProductResults();renderGroups();renderSchedule();showGroupList();applyTheme();renderThemeUI();renderDashPhotos();applyLayout();if(!window.everaOwner)setView("library");window.__mpUi&&window.__mpUi();window.__ttOpen&&window.__ttOpen()})();
 
 /* ===== v3 additions: About interactivity, Schedule HUD, Miscellaneous ===== */
 (function(){
