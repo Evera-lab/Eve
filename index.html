@@ -745,9 +745,10 @@ html[data-mode="dark"] .tt-prop .row i{background:#ffffff14;border-color:var(--l
 html[data-mode="dark"] iframe[title="Working Drawing Gantt Chart"]{filter:none;background:#150d10!important;border-color:var(--line2)}
 iframe[title="Working Drawing Gantt Chart"]{border-radius:16px!important}
 
-/* Public visitor mode: published material library only. Owner editing/workspace controls remain private. */
-html[data-evera-access="public"] .side-nav [data-view]:not([data-view="library"]),
-html[data-evera-access="public"] .view:not(#library),
+/* Public visitor mode: library, 3D tester and published working drawing schedule. */
+html[data-evera-access="public"] .side-nav [data-view]:not([data-view="dashboard"]):not([data-view="library"]):not([data-view="tester"]):not([data-view="workingdrawings"]),
+html[data-evera-access="public"] .view:not(#library):not(#dashboard):not(#workingdrawings),
+html[data-evera-access="public"] #dashboard > .board > *:not(.tt-dash),
 html[data-evera-access="public"] #hdrCoverBtn,
 html[data-evera-access="public"] #hdrLogoBtn,
 html[data-evera-access="public"] #hdrCoverDel,
@@ -2496,8 +2497,8 @@ function renderHeader(){
 }
 function openDB(){return new Promise((resolve,reject)=>{if(!("indexedDB"in window)){resolve(null);return}const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>req.result.createObjectStore(STORE);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function syncActiveSchedule(){if(!db.activeScheduleId)return;db.savedSchedules??=[];let active=db.savedSchedules.find(s=>s.id===db.activeScheduleId);if(!active){active={id:db.activeScheduleId,name:"Current Schedule",items:[]};db.savedSchedules.push(active)}active.items=db.schedule.map(item=>({...item}));active.updatedAt=new Date().toISOString()}
-const EVERA_PUBLIC_KEYS=["header","groups","products","brands","brandCatalogues","packs"];
-const EVERA_PRIVATE_KEYS=["schedule","savedSchedules","activeScheduleId","about","navIcons","theme","ui","ganttWorkspace","privateStorage"];
+const EVERA_PUBLIC_KEYS=["header","groups","products","brands","brandCatalogues","packs","schedule","savedSchedules","activeScheduleId","ganttWorkspace"];
+const EVERA_PRIVATE_KEYS=["about","navIcons","theme","ui","privateStorage"];
 let everaCloudReady=false,everaCloudBusy=Promise.resolve();
 function everaPick(source,keys){const out={};keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))out[k]=source[k]});return out}
 function everaApply(target,source,keys){keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))target[k]=source[k]})}
@@ -2576,7 +2577,9 @@ async function everaCloudHydrate(){
    window.everaOwner=true;
   }else{
    EVERA_PRIVATE_KEYS.forEach(k=>{delete db[k]});
-   db.schedule=[];db.savedSchedules=[];db.activeScheduleId=null;
+   everaRestoreGantt();
+   const ganttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
+   if(ganttFrame&&ganttFrame.contentWindow){try{ganttFrame.contentWindow.location.reload()}catch(_){}}
   }
   normalizeScheduleState();
   everaCloudReady=true;
@@ -2629,8 +2632,10 @@ function compactCodes(){const used={};db.groups.forEach(g=>{if(g.discipline==="M
 function disciplineLabel(d){return discCode(d)+" · "+d}
 function categoryLabel(c){return catCode(c)+" · "+c}
 function makeProductCode(groupId=currentGroupId){const group=db.groups.find(g=>g.id===groupId),prefix=(group?.code||"PRD")+"-";const numbers=db.products.map(p=>{const match=String(p.code||"").match(new RegExp("^"+prefix.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(\\d+)$"));return match?Number(match[1]):0});return prefix+String(Math.max(0,...numbers)+1).padStart(3,"0")}
-function setView(view){if(!window.everaOwner&&view!=="library"&&view!=="dashboard")return;if(!window.everaOwner&&view==="dashboard")view="library";const toTester=view==="tester";if(toTester)view="dashboard";document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===view));if(view==="library")showGroupList();if(view==="dashboard")renderDashPhotos();if(toTester){document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view==="tester"));setTimeout(goTester,90)}}
+function setView(view){if(!window.everaOwner&&!["library","dashboard","tester","workingdrawings"].includes(view))return;if(!window.everaOwner&&view==="dashboard")view="library";const toTester=view==="tester";if(toTester)view="dashboard";document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===view));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===view));if(view==="library")showGroupList();if(view==="dashboard")renderDashPhotos();if(toTester){document.querySelectorAll(".tabs [data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view==="tester"));setTimeout(goTester,90)}}
 document.querySelectorAll(".tabs [data-view]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+function everaApplyGanttReadOnly(){if(window.everaOwner)return;const frame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');if(!frame)return;try{const d=frame.contentDocument;if(!d)return;d.querySelectorAll("input,button,select,textarea,[contenteditable=true]").forEach(el=>{el.disabled=true;el.setAttribute("aria-disabled","true");el.setAttribute("tabindex","-1")});d.querySelectorAll("[contenteditable]").forEach(el=>el.setAttribute("contenteditable","false"));}catch(e){console.warn("Could not apply public Gantt read-only mode:",e)}}
+const everaGanttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');if(everaGanttFrame){everaGanttFrame.addEventListener("load",everaApplyGanttReadOnly);setTimeout(everaApplyGanttReadOnly,700)}
 document.querySelectorAll("[data-dashboard-view]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.dashboardView)));
 document.addEventListener("click",e=>{const button=e.target.closest("[data-image-preview]");if(button)openImagePreview(button.dataset.imageUrl,button.dataset.imageAlt)});
 $("imagePreviewModal").addEventListener("click",e=>{if(e.target===$("imagePreviewModal"))closeModal("imagePreviewModal")});
