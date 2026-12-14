@@ -2578,11 +2578,9 @@ async function everaCloudHydrate(){
   }else{
    EVERA_PRIVATE_KEYS.forEach(k=>{delete db[k]});
   }
-  // Restore the Gantt workspace only after the cloud state has been applied,
-  // then reload the srcdoc iframe so it initializes from the restored keys.
+  // Restore Gantt keys after cloud hydration. The application bootstrap
+  // reloads the srcdoc iframe once, after this function has completed.
   everaRestoreGantt();
-  const ganttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
-  if(ganttFrame&&ganttFrame.contentWindow){try{ganttFrame.contentWindow.location.reload()}catch(_){}}
   normalizeScheduleState();
   everaCloudReady=true;
  }catch(e){
