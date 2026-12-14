@@ -4065,7 +4065,7 @@ $("modeBtn").addEventListener("click",async()=>{db.ui=db.ui||{};db.ui.mode=db.ui
 
 /* ===== v3 additions: About interactivity, Schedule HUD, Miscellaneous ===== */
 (function(){
-const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(_){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(_){}}};
+const LS={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(_){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(/^ailmeps-(?!mode$)/.test(k)&&window.everaOwner&&everaCloudReady){everaCapturePrivateStorage();everaCloudSave()}}catch(_){}}};
 /* spotlight that follows the pointer */
 document.addEventListener("pointermove",e=>{const t=e.target.closest&&e.target.closest("#about .panel,#about .ab-hud,.fxv .panel,.fxv .fx-hud,.fxv .sc-k,.fxv .chart-panel");if(t){const r=t.getBoundingClientRect();t.style.setProperty("--mx",e.clientX-r.left+"px");t.style.setProperty("--my",e.clientY-r.top+"px")}},{passive:true});
 /* About: stage stepper */
