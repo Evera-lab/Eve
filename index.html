@@ -2233,13 +2233,6 @@ if(window.__SEED){document.getElementById(&quot;projBar&quot;).querySelectorAll(
 else{try{var r=JSON.parse(localStorage.getItem(REG)||&quot;null&quot;);if(r&amp;&amp;Array.isArray(r.ids)&amp;&amp;r.ids.length){reg=r;if(reg.ids.indexOf(reg.active)&lt;0)reg.active=reg.ids[0]}}catch(e){}KEY=pKey(reg.active)}
 
 buildWk();buildLegend();state=load();lastSnap=JSON.stringify(state);buildProj();
-window.addEventListener("message",function(e){
- if(e.source!==window.parent||e.origin!==location.origin||e.data?.type!=="evera-gantt-hydrate")return;
- var workspace=e.data.workspace||{};
- Object.keys(workspace).forEach(function(k){if(/^arch-gantt-v3(?:-|$)/.test(k)&&typeof workspace[k]==="string")try{localStorage.setItem(k,workspace[k])}catch(err){}});
- try{var cloudReg=JSON.parse(localStorage.getItem(REG)||"null");if(cloudReg&&Array.isArray(cloudReg.ids)&&cloudReg.ids.length){reg=cloudReg;if(reg.ids.indexOf(reg.active)<0)reg.active=reg.ids[0]}KEY=pKey(reg.active)}catch(err){}
- state=load();lastSnap=JSON.stringify(state);undoS=[];redoS=[];buildProj();render();
-});
 try{var u=JSON.parse(localStorage.getItem(&quot;arch-gantt-v3-ui&quot;)||&quot;{}&quot;);locked=!!u.locked;hideDates=!!u.hideDates;if(u.colW)COLS.forEach(function(c){var v=+u.colW[c[0]];if(v&gt;=c[2]&amp;&amp;v&lt;=700)colW[c[0]]=Math.round(v)});if(u.cw&gt;=14&amp;&amp;u.cw&lt;=90)CW=Math.round(u.cw);if(u.pm===&quot;pct&quot;||u.pm===&quot;days&quot;||u.pm===&quot;tasks&quot;)polarMode=u.pm;if(typeof u.pp===&quot;string&quot;)propPhase=u.pp;if(u.pk===&quot;days&quot;)propMetric=&quot;days&quot;;if(u.po&amp;&amp;typeof u.po===&quot;object&quot;)propOff=u.po;if(u.bl===&quot;phases&quot;||u.bl===&quot;tasks&quot;){bubLevel=u.bl;bubX=String(u.bx);bubY=String(u.by);bubS=String(u.bs)}}catch(e){}
 document.getElementById(&quot;polarMode&quot;).value=polarMode;
 render();
@@ -2585,20 +2578,11 @@ async function everaCloudHydrate(){
   }else{
    EVERA_PRIVATE_KEYS.forEach(k=>{delete db[k]});
   }
-  // Restore cloud Gantt data, then explicitly hydrate the iframe after its document reloads.
+  // Restore the Gantt workspace only after the cloud state has been applied,
+  // then reload the srcdoc iframe so it initializes from the restored keys.
   everaRestoreGantt();
   const ganttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
-  if(ganttFrame){
-   await new Promise(resolve=>{
-    const onLoad=()=>{
-     ganttFrame.removeEventListener("load",onLoad);
-     try{ganttFrame.contentWindow.postMessage({type:"evera-gantt-hydrate",workspace:db.ganttWorkspace||{}},location.origin)}catch(e){console.warn("Gantt cloud hydration message failed:",e)}
-     resolve();
-    };
-    ganttFrame.addEventListener("load",onLoad,{once:true});
-    ganttFrame.srcdoc=ganttFrame.srcdoc;
-   });
-  }
+  if(ganttFrame&&ganttFrame.contentWindow){try{ganttFrame.contentWindow.location.reload()}catch(_){}}
   normalizeScheduleState();
   everaCloudReady=true;
  }catch(e){
@@ -4096,7 +4080,7 @@ $("hdrLogoFile").addEventListener("change",e=>{setHeaderMedia("logo",e.target.fi
 [["hdrCoverDel","cover","Cover removed"],["hdrLogoDel","logo","Logo removed"]].forEach(([id,k,m])=>$(id).addEventListener("click",async()=>{const h={...db.header};delete h[k];db.header=h;await persist();applyHeaderMedia();toast(m)}));
 $("modeBtn").addEventListener("click",async()=>{db.ui=db.ui||{};db.ui.mode=db.ui.mode==="dark"?"light":"dark";try{localStorage.setItem("ailmeps-mode",db.ui.mode)}catch(_){}applyTheme();await persist()});
 (function(){try{if(localStorage.getItem("ailmeps-mode")==="dark")document.documentElement.dataset.mode="dark"}catch(_){}})();
-(async()=>{await load();if(window.everaAuthReady)await window.everaAuthReady;await everaCloudHydrate();if(window.everaOwner){compactCodes();ensureBaliPack();ensureArchPack();await persist()}renderHeader();renderNav();renderAbout();renderNavSettings();renderBrands();renderHomepageProductResults();renderGroups();renderSchedule();showGroupList();applyTheme();renderThemeUI();renderDashPhotos();applyLayout();if(!window.everaOwner)setView("library");window.__mpUi&&window.__mpUi();window.__ttOpen&&window.__ttOpen()})();
+(async()=>{await load();if(window.everaAuthReady)await window.everaAuthReady;await everaCloudHydrate();const ganttFrame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');if(ganttFrame){ganttFrame.srcdoc=ganttFrame.srcdoc}if(window.everaOwner){compactCodes();ensureBaliPack();ensureArchPack();await persist()}renderHeader();renderNav();renderAbout();renderNavSettings();renderBrands();renderHomepageProductResults();renderGroups();renderSchedule();showGroupList();applyTheme();renderThemeUI();renderDashPhotos();applyLayout();if(!window.everaOwner)setView("library");window.__mpUi&&window.__mpUi();window.__ttOpen&&window.__ttOpen()})();
 
 /* ===== v3 additions: About interactivity, Schedule HUD, Miscellaneous ===== */
 (function(){
