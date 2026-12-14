@@ -2604,6 +2604,28 @@ async function everaCloudSave(){
  return everaCloudBusy;
 }
 window.addEventListener("message",e=>{const frame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');if(e.origin!==location.origin||e.source!==frame?.contentWindow||e.data?.type!=="evera-gantt-changed"||!window.everaOwner||!everaCloudReady)return;everaCaptureGantt();everaCloudSave()});
+let everaRemoteGanttCheck=Promise.resolve();
+async function everaCheckRemoteGantt(){
+ if(!window.everaOwner||!everaCloudReady||document.visibilityState==="hidden")return;
+ const frame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');
+ // Never replace the workspace while the owner is actively interacting with the Gantt iframe.
+ if(frame&&document.activeElement===frame)return;
+ everaRemoteGanttCheck=everaRemoteGanttCheck.then(async()=>{
+  const client=window.everaSupabase;if(!client||!window.everaOwner||!everaCloudReady)return;
+  const {data,error}=await client.from("evera_public_state").select("state").eq("id",1).maybeSingle();
+  if(error)throw error;
+  const remote=data?.state?.ganttWorkspace;
+  if(!remote||typeof remote!=="object")return;
+  const current=db.ganttWorkspace&&typeof db.ganttWorkspace==="object"?db.ganttWorkspace:{};
+  if(JSON.stringify(remote)===JSON.stringify(current))return;
+  db.ganttWorkspace=remote;
+  everaRestoreGantt();
+  if(frame&&frame.contentWindow){try{frame.contentWindow.location.reload()}catch(e){console.warn("Remote Gantt refresh:",e)}}
+ }).catch(e=>console.warn("Evera remote Gantt check failed:",e));
+}
+setInterval(everaCheckRemoteGantt,10000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")everaCheckRemoteGantt()});
+
 async function persist(){
  try{
   if(!window.everaOwner)return true;
