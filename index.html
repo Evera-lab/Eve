@@ -2496,7 +2496,7 @@ function renderHeader(){
 }
 function openDB(){return new Promise((resolve,reject)=>{if(!("indexedDB"in window)){resolve(null);return}const req=indexedDB.open(DB_NAME,DB_VERSION);req.onupgradeneeded=()=>req.result.createObjectStore(STORE);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
 function syncActiveSchedule(){if(!db.activeScheduleId)return;db.savedSchedules??=[];let active=db.savedSchedules.find(s=>s.id===db.activeScheduleId);if(!active){active={id:db.activeScheduleId,name:"Current Schedule",items:[]};db.savedSchedules.push(active)}active.items=db.schedule.map(item=>({...item}));active.updatedAt=new Date().toISOString()}
-const EVERA_PUBLIC_KEYS=["header","groups","products","brands","brandCatalogues"];
+const EVERA_PUBLIC_KEYS=["header","groups","products","brands","brandCatalogues","packs"];
 const EVERA_PRIVATE_KEYS=["schedule","savedSchedules","activeScheduleId","about","navIcons","theme","ui"];
 let everaCloudReady=false,everaCloudBusy=Promise.resolve();
 function everaPick(source,keys){const out={};keys.forEach(k=>{if(source&&Object.prototype.hasOwnProperty.call(source,k))out[k]=source[k]});return out}
