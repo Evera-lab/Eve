@@ -1623,7 +1623,7 @@ function load(){
   return sample();
 }
 function say(t){var e=document.getElementById(&quot;status&quot;);e.textContent=t}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));say(&quot;Saved in this browser&quot;);try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},location.origin)}catch(_){}}catch(e){say(&quot;Could not save in this browser. Use Export.&quot;)}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));say(&quot;Saved in this browser&quot;);try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},parent.location.origin)}catch(_){}}catch(e){say(&quot;Could not save in this browser. Use Export.&quot;)}}
 function save(key){var cur=JSON.stringify(state);if(cur!==lastSnap){if(!(key&amp;&amp;key===lastKey&amp;&amp;Date.now()-lastT&lt;2000)){undoS.push(lastSnap);if(undoS.length&gt;80)undoS.shift()}redoS=[];lastSnap=cur;lastKey=key||null;lastT=Date.now()}persist();updBtns()}
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function inp(c,type,val,label){var e=document.createElement(&quot;input&quot;);e.className=&quot;cell &quot;+c;e.type=type;e.value=val;e.setAttribute(&quot;aria-label&quot;,label);return e}
@@ -2167,7 +2167,7 @@ function redo(){if(locked||!redoS.length)return;undoS.push(lastSnap);lastSnap=re
 document.getElementById(&quot;undo&quot;).addEventListener(&quot;click&quot;,undo);
 document.getElementById(&quot;redo&quot;).addEventListener(&quot;click&quot;,redo);
 document.addEventListener(&quot;keydown&quot;,function(e){if(!(e.ctrlKey||e.metaKey))return;var k=e.key.toLowerCase();if(k===&quot;z&quot;&amp;&amp;!e.shiftKey){e.preventDefault();undo()}else if(k===&quot;y&quot;||(k===&quot;z&quot;&amp;&amp;e.shiftKey)){e.preventDefault();redo()}});
-function saveUi(){try{localStorage.setItem(&quot;arch-gantt-v3-ui&quot;,JSON.stringify({locked:locked,hideDates:hideDates,colW:colW,cw:CW,pm:polarMode,pp:propPhase,pk:propMetric,po:propOff,bl:bubLevel,bx:bubX,by:bubY,bs:bubS}));try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},location.origin)}catch(_){}}catch(e){}}
+function saveUi(){try{localStorage.setItem(&quot;arch-gantt-v3-ui&quot;,JSON.stringify({locked:locked,hideDates:hideDates,colW:colW,cw:CW,pm:polarMode,pp:propPhase,pk:propMetric,po:propOff,bl:bubLevel,bx:bubX,by:bubY,bs:bubS}));try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},parent.location.origin)}catch(_){}}catch(e){}}
 document.getElementById(&quot;lockBtn&quot;).addEventListener(&quot;click&quot;,function(){locked=!locked;saveUi();applyUi();say(locked?&quot;Locked. Unlock to make changes.&quot;:&quot;Unlocked&quot;)});
 document.getElementById(&quot;dateBtn&quot;).addEventListener(&quot;click&quot;,function(){hideDates=!hideDates;saveUi();applyUi()});
 document.getElementById(&quot;resetW&quot;).addEventListener(&quot;click&quot;,resetWidths);
@@ -2185,7 +2185,7 @@ document.getElementById(&quot;stReset&quot;).addEventListener(&quot;click&quot;,
 /* ---- Multiple drawing schedules (one per project) + collapsible toolbar ---- */
 var REG=&quot;arch-gantt-v3-projects&quot;,reg={active:&quot;p0&quot;,ids:[&quot;p0&quot;]};
 function pKey(id){return id===&quot;p0&quot;?&quot;arch-gantt-v3&quot;:&quot;arch-gantt-v3-&quot;+id}
-function setReg(){try{localStorage.setItem(REG,JSON.stringify(reg));try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},location.origin)}catch(_){}}catch(e){}}
+function setReg(){try{localStorage.setItem(REG,JSON.stringify(reg));try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},parent.location.origin)}catch(_){}}catch(e){}}
 function projName(id){
   if(id===reg.active&amp;&amp;state)return state.title||&quot;Untitled schedule&quot;;
   try{var o=JSON.parse(localStorage.getItem(pKey(id))||&quot;null&quot;);return(o&amp;&amp;o.title)||&quot;Untitled schedule&quot;}catch(e){return&quot;Untitled schedule&quot;}
@@ -2224,7 +2224,7 @@ document.getElementById(&quot;projDel&quot;).addEventListener(&quot;click&quot;,
 document.getElementById(&quot;ptitle&quot;).addEventListener(&quot;input&quot;,buildProj);
 (function(){
   var tp=document.getElementById(&quot;toolsPanel&quot;),tb=document.getElementById(&quot;toolsToggle&quot;);
-  function setTools(on){tp.hidden=!on;tb.setAttribute(&quot;aria-expanded&quot;,on?&quot;true&quot;:&quot;false&quot;);tb.title=on?&quot;Hide toolbar&quot;:&quot;Show toolbar&quot;;try{localStorage.setItem(&quot;arch-gantt-v3-tools&quot;,on?&quot;1&quot;:&quot;0&quot;);try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},location.origin)}catch(_){}}catch(e){}}
+  function setTools(on){tp.hidden=!on;tb.setAttribute(&quot;aria-expanded&quot;,on?&quot;true&quot;:&quot;false&quot;);tb.title=on?&quot;Hide toolbar&quot;:&quot;Show toolbar&quot;;try{localStorage.setItem(&quot;arch-gantt-v3-tools&quot;,on?&quot;1&quot;:&quot;0&quot;);try{if(window.parent!==window)window.parent.postMessage({type:&quot;evera-gantt-changed&quot;},parent.location.origin)}catch(_){}}catch(e){}}
   tb.addEventListener(&quot;click&quot;,function(){setTools(tp.hidden)});
   var on=false;try{on=localStorage.getItem(&quot;arch-gantt-v3-tools&quot;)===&quot;1&quot;}catch(e){}
   setTools(on);
@@ -2603,7 +2603,7 @@ async function everaCloudSave(){
  }).catch(e=>{console.error("Evera cloud save failed:",e);if(typeof toast==="function")toast("Saved locally, but cloud sync failed. Check your connection.");});
  return everaCloudBusy;
 }
-window.addEventListener("message",e=>{if(e.origin!==location.origin||e.data?.type!=="evera-gantt-changed"||!window.everaOwner||!everaCloudReady)return;everaCaptureGantt();everaCloudSave()});
+window.addEventListener("message",e=>{const frame=document.querySelector('iframe[title="Working Drawing Gantt Chart"]');if(e.origin!==location.origin||e.source!==frame?.contentWindow||e.data?.type!=="evera-gantt-changed"||!window.everaOwner||!everaCloudReady)return;everaCaptureGantt();everaCloudSave()});
 async function persist(){
  try{
   if(!window.everaOwner)return true;
