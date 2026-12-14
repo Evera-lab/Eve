@@ -1,0 +1,55 @@
+name: Evera validation
+
+on:
+  push:
+    branches:
+      - feature/supabase-cloud-sync
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate HTML and inline JavaScript
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+            .map(match => match[1]).filter(script => script.trim());
+          if (!scripts.length) throw new Error('No inline JavaScript found.');
+          scripts.forEach((script, index) => {
+            try { new Function(script); }
+            catch (error) { throw new Error('Inline script ' + (index + 1) + ': ' + error.message); }
+          });
+          const required = [
+            'everaCloudHydrate',
+            'everaCloudSave',
+            'everaOwnerCheck',
+            'evera-public-assets',
+            'evera_public_state',
+            'evera_private_state',
+            'everaCapturePrivateStorage',
+            'everaBackupLocalBeforeCloud'
+          ];
+          for (const marker of required) {
+            if (!html.includes(marker)) throw new Error('Missing expected integration marker: ' + marker);
+          }
+          if (/service_role|sb_secret_/i.test(html)) {
+            throw new Error('A server-side Supabase secret appears in the public client file.');
+          }
+          console.log('Validated ' + scripts.length + ' inline script(s) and ' + required.length + ' integration markers.');
+          NODE
