@@ -767,6 +767,17 @@ html[data-evera-access="public"] #headerForm,
 html[data-evera-access="public"] #exportBackup,
 html[data-evera-access="public"] label[for="importBackup"] {display:none!important}
 html[data-evera-access="public"] #brandOverview .brand-toolbar {display:none!important}
+
+html[data-evera-access="public"] #groupCards .group-actions button:not(.primary),
+html[data-evera-access="public"] #productRows .icon-actions,
+html[data-evera-access="public"] #productBoardView .icon-actions,
+html[data-evera-access="public"] #clearGroupFilters,
+html[data-evera-access="public"] #clearProductFilters,
+html[data-evera-access="public"] #productMinPrice,
+html[data-evera-access="public"] #productMaxPrice,
+html[data-evera-access="public"] #groupOverview .layout aside .hint,
+html[data-evera-access="public"] #groupOverview .toolbar #addGroupTop,
+html[data-evera-access="public"] #brandOverview .brand-toolbar {display:none!important}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -2527,7 +2538,7 @@ async function everaCloudHydrate(){
  try{
   const pub=await client.from("evera_public_state").select("state").eq("id",1).maybeSingle();
   if(pub.error)throw pub.error;
-  if(pub.data&&pub.data.state)everaApply(db,pub.data.state,EVERA_PUBLIC_KEYS);
+  if(pub.data&&pub.data.state&&Array.isArray(pub.data.state.groups)&&Array.isArray(pub.data.state.products))everaApply(db,pub.data.state,EVERA_PUBLIC_KEYS);
   else if(window.everaOwner){
    await everaMigratePublicAssets();
    const {error}=await client.from("evera_public_state").upsert({id:1,state:everaPick(db,EVERA_PUBLIC_KEYS),updated_at:new Date().toISOString()},{onConflict:"id"});
@@ -2571,6 +2582,7 @@ async function everaCloudSave(){
 }
 async function persist(){
  try{
+  if(!window.everaOwner)return true;
   syncActiveSchedule();
   if(idb){await new Promise((res,rej)=>{const tx=idb.transaction(STORE,"readwrite");tx.objectStore(STORE).put(db,DB_KEY);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}
   else localStorage.setItem("architecturalMaterialDatabase.fallback",JSON.stringify(db));
@@ -2691,26 +2703,36 @@ document.addEventListener("click",async e=>{
  if(removeButton){
   const catalogue=db.brandCatalogues.find(item=>item.id===removeButton.dataset.removeCatalogue);
   if(!catalogue||!confirm(`Remove "${catalogue.name}" from ${catalogue.brand}?`))return;
+  if(!window.everaOwner){alert("Owner access required.");return}
   const previous=db.brandCatalogues;db.brandCatalogues=previous.filter(item=>item.id!==catalogue.id);
-  if(await persist())renderBrands();else db.brandCatalogues=previous
+  if(await persist()){
+   if(catalogue.storagePath&&window.everaSupabase)await window.everaSupabase.storage.from("evera-public-assets").remove([catalogue.storagePath]);
+   renderBrands()
+  }else db.brandCatalogues=previous
  }
 });
 document.addEventListener("change",async e=>{
  const input=e.target.closest("[data-catalogue-upload]");
  if(!input)return;
  const file=input.files?.[0];if(!file)return;
- const maxSize=idb?15*1024*1024:1024*1024;
- if(!file.name.toLowerCase().endsWith(".pdf")||file.size>maxSize){
-  alert(file.size>maxSize?`This PDF is too large for this browser's storage. Maximum size: ${idb?"15 MB":"1 MB"}.`:"Choose a PDF e-catalogue.");
-  input.value="";return
- }
+ if(!window.everaOwner||!window.everaSupabase||!everaCloudReady){alert("Please sign in as the owner before uploading a catalogue.");input.value="";return}
+ if(file.type!=="application/pdf"&&!file.name.toLowerCase().endsWith(".pdf")){alert("Choose a PDF e-catalogue.");input.value="";return}
+ if(file.size>50*1024*1024){alert("Maximum PDF size is 50 MB.");input.value="";return}
+ const catalogue={id:uid("CAT"),brand:input.dataset.catalogueUpload,name:file.name,size:file.size,uploadedAt:new Date().toISOString()};
+ const path="catalogues/"+catalogue.id.replace(/[^a-zA-Z0-9_-]/g,"_")+".pdf";
  try{
-  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(file)});
-  if(typeof dataUrl!=="string"||!/^data:application\/(?:pdf|x-pdf|octet-stream);base64,/i.test(dataUrl))throw new Error("The selected file could not be read as a PDF.");
-  const catalogue={id:uid("CAT"),brand:input.dataset.catalogueUpload,name:file.name,dataUrl,size:file.size,uploadedAt:new Date().toISOString()};
+  const {error}=await window.everaSupabase.storage.from("evera-public-assets").upload(path,file,{upsert:false,contentType:"application/pdf"});
+  if(error)throw error;
+  const {data}=window.everaSupabase.storage.from("evera-public-assets").getPublicUrl(path);
+  catalogue.storagePath=path;catalogue.publicUrl=data.publicUrl;
   db.brandCatalogues??=[];db.brandCatalogues.push(catalogue);
-  if(await persist()){renderBrands();toast(`Uploaded: ${file.name}`)}else{db.brandCatalogues=db.brandCatalogues.filter(item=>item.id!==catalogue.id);alert("The PDF could not be saved. It may be too large for this browser's storage.")}
- }catch(error){alert("Could not read this e-catalogue. Please choose a valid PDF file.")}
+  if(await persist()){renderBrands();toast("Uploaded: "+file.name)}
+  else{
+   db.brandCatalogues=db.brandCatalogues.filter(item=>item.id!==catalogue.id);
+   await window.everaSupabase.storage.from("evera-public-assets").remove([path]);
+   alert("Catalogue metadata could not be saved. The uploaded file was rolled back.")
+  }
+ }catch(error){console.error("Catalogue upload failed:",error);alert(error.message||"Could not upload this e-catalogue.")}
  input.value=""
 });
 ["groupSearch","groupDiscipline","groupCategory","groupSort"].forEach(id=>$(id).addEventListener(id==="groupSearch"?"input":"change",renderGroups));$("clearGroupFilters").addEventListener("click",()=>{["groupSearch","groupDiscipline","groupCategory"].forEach(id=>$(id).value="");renderGroups()});
